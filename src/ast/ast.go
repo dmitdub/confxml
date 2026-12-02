@@ -4,9 +4,15 @@ package ast
 
 import "github.com/alecthomas/participle/v2/lexer"
 
-// Program is a whole configuration: a sequence of constant declarations.
+// Program is a whole configuration: declarations and output values.
 type Program struct {
-	Decls []*Decl `parser:"@@*"`
+	Items []*Item `parser:"@@*"`
+}
+
+// Item is a declaration or a top-level value that goes to the output.
+type Item struct {
+	Decl  *Decl  `parser:"  @@"`
+	Value *Value `parser:"| @@ \";\"?"`
 }
 
 // Decl is a translation-time constant declaration: var NAME value;

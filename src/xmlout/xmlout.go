@@ -1,4 +1,4 @@
-// Package xmlout renders evaluated constants as an XML document.
+// Package xmlout renders evaluated values as an XML document.
 package xmlout
 
 import (
@@ -13,8 +13,6 @@ const (
 	xmlHeader  = `<?xml version="1.0" encoding="UTF-8"?>`
 	indentUnit = "  "
 	rootTag    = "config"
-	constTag   = "constant"
-	nameAttr   = "name"
 	numberTag  = "number"
 	stringTag  = "string"
 	arrayTag   = "array"
@@ -26,13 +24,14 @@ type writer struct {
 	depth int
 }
 
-// Render converts the constants to an XML document ending with a newline.
-func Render(constants []model.Constant) (string, error) {
+// Render converts the top-level values to an XML document: every value
+// becomes a child of the <config> element. The text ends with a newline.
+func Render(values []model.Value) (string, error) {
 	w := &writer{}
 	w.buf.WriteString(xmlHeader + "\n")
 	w.open(rootTag)
-	for _, constant := range constants {
-		if err := w.constant(constant); err != nil {
+	for _, value := range values {
+		if err := w.value(value); err != nil {
 			return "", err
 		}
 	}
@@ -59,27 +58,6 @@ func (w *writer) closeTag(tag string) {
 	w.buf.WriteString("</" + tag + ">\n")
 }
 
-// escaped writes text with XML special characters escaped.
-func (w *writer) escaped(text string) error {
-	return xml.EscapeText(&w.buf, []byte(text))
-}
-
-// constant writes one <constant name="..."> element with its value.
-func (w *writer) constant(constant model.Constant) error {
-	w.indent()
-	w.buf.WriteString("<" + constTag + " " + nameAttr + `="`)
-	if err := w.escaped(constant.Name); err != nil {
-		return err
-	}
-	w.buf.WriteString("\">\n")
-	w.depth++
-	if err := w.value(constant.Value); err != nil {
-		return err
-	}
-	w.closeTag(constTag)
-	return nil
-}
-
 // value writes a value as a number, string or array element.
 func (w *writer) value(value model.Value) error {
 	switch value.Kind {
@@ -103,11 +81,11 @@ func (w *writer) array(items []model.Value) error {
 	return nil
 }
 
-// leaf writes an element that contains only text.
+// leaf writes an element that contains only escaped text.
 func (w *writer) leaf(tag, text string) error {
 	w.indent()
 	w.buf.WriteString("<" + tag + ">")
-	if err := w.escaped(text); err != nil {
+	if err := xml.EscapeText(&w.buf, []byte(text)); err != nil {
 		return err
 	}
 	w.buf.WriteString("</" + tag + ">\n")

@@ -21,6 +21,9 @@ const (
 	evalPlain    = "some text"
 	evalHuge     = "1e999"
 	evalWantTwo  = 2
+	evalFirst    = 0
+	evalSecond   = 1
+	evalNoValues = 0
 	evalLine     = 3
 	evalColumn   = 5
 	evalPosition = "3:5: "
@@ -56,10 +59,20 @@ func declNode(name string, value *ast.Value) *ast.Decl {
 	return &ast.Decl{Pos: testPos(), Name: name, Value: value}
 }
 
-// evalOrFail evaluates declarations and fails the test on error.
-func evalOrFail(t *testing.T, decls ...*ast.Decl) []model.Constant {
+// declItem builds a declaration program item.
+func declItem(name string, value *ast.Value) *ast.Item {
+	return &ast.Item{Decl: declNode(name, value)}
+}
+
+// valItem builds a top-level value program item.
+func valItem(value *ast.Value) *ast.Item {
+	return &ast.Item{Value: value}
+}
+
+// evalOrFail evaluates program items and fails the test on error.
+func evalOrFail(t *testing.T, items ...*ast.Item) []model.Value {
 	t.Helper()
-	got, err := eval.Evaluate(&ast.Program{Decls: decls})
+	got, err := eval.Evaluate(&ast.Program{Items: items})
 	if err != nil {
 		t.Fatalf("evaluation failed: %v", err)
 	}
@@ -85,9 +98,9 @@ func TestEvaluateLiterals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := evalOrFail(t, declNode(evalA, tc.input))
-			if !reflect.DeepEqual(got[0].Value, tc.want) {
-				t.Errorf("got %+v, want %+v", got[0].Value, tc.want)
+			got := evalOrFail(t, valItem(tc.input))
+			if !reflect.DeepEqual(got[evalFirst], tc.want) {
+				t.Errorf("got %+v, want %+v", got[evalFirst], tc.want)
 			}
 		})
 	}
@@ -96,27 +109,50 @@ func TestEvaluateLiterals(t *testing.T) {
 // TestEvaluateReferences checks that references are substituted.
 func TestEvaluateReferences(t *testing.T) {
 	got := evalOrFail(t,
-		declNode(evalA, arrNode(numNode(evalNum))),
-		declNode(evalB, arrNode(refNode(evalA), refNode(evalA))),
+		declItem(evalA, arrNode(numNode(evalNum))),
+		valItem(arrNode(refNode(evalA), refNode(evalA))),
 	)
 	inner := model.NewArray([]model.Value{model.NewNumber(evalNum)})
 	want := model.NewArray([]model.Value{inner, inner})
-	if !reflect.DeepEqual(got[1].Value, want) {
-		t.Errorf("got %+v, want %+v", got[1].Value, want)
+	if !reflect.DeepEqual(got[evalFirst], want) {
+		t.Errorf("got %+v, want %+v", got[evalFirst], want)
 	}
 }
 
-// TestEvaluateKeepsOrder checks the order and names of constants.
+// TestEvaluateConstantsUseConstants checks a constant built from another.
+func TestEvaluateConstantsUseConstants(t *testing.T) {
+	got := evalOrFail(t,
+		declItem(evalA, numNode(evalNum)),
+		declItem(evalB, arrNode(refNode(evalA))),
+		valItem(refNode(evalB)),
+	)
+	want := model.NewArray([]model.Value{model.NewNumber(evalNum)})
+	if !reflect.DeepEqual(got[evalFirst], want) {
+		t.Errorf("got %+v, want %+v", got[evalFirst], want)
+	}
+}
+
+// TestEvaluateDeclarationsAreNotPrinted checks that declarations alone
+// produce no output values.
+func TestEvaluateDeclarationsAreNotPrinted(t *testing.T) {
+	got := evalOrFail(t, declItem(evalA, numNode(evalNum)))
+	if len(got) != evalNoValues {
+		t.Errorf("got %d values, want %d", len(got), evalNoValues)
+	}
+}
+
+// TestEvaluateKeepsOrder checks the order of the output values.
 func TestEvaluateKeepsOrder(t *testing.T) {
 	got := evalOrFail(t,
-		declNode(evalB, numNode(evalNum)),
-		declNode(evalA, refNode(evalB)),
+		valItem(strNode(evalQuoted)),
+		declItem(evalA, numNode(evalNum)),
+		valItem(refNode(evalA)),
 	)
 	if len(got) != evalWantTwo {
-		t.Fatalf("got %d constants, want %d", len(got), evalWantTwo)
+		t.Fatalf("got %d values, want %d", len(got), evalWantTwo)
 	}
-	if got[0].Name != evalB || got[1].Name != evalA {
-		t.Errorf("unexpected order: %s, %s", got[0].Name, got[1].Name)
+	if got[evalFirst].Kind != model.KindString || got[evalSecond].Kind != model.KindNumber {
+		t.Errorf("unexpected order: %+v", got)
 	}
 }
 
@@ -124,26 +160,31 @@ func TestEvaluateKeepsOrder(t *testing.T) {
 func TestEvaluateErrors(t *testing.T) {
 	cases := []struct {
 		name  string
-		decls []*ast.Decl
+		items []*ast.Item
 		want  string
 	}{
-		{"undefined", []*ast.Decl{declNode(evalA, refNode(evalB))},
+		{"undefined", []*ast.Item{valItem(refNode(evalB))},
 			evalPosition + `undefined constant "B"`},
-		{"self reference", []*ast.Decl{declNode(evalA, refNode(evalA))},
+		{"undefined in declaration", []*ast.Item{declItem(evalA, refNode(evalB))},
+			evalPosition + `undefined constant "B"`},
+		{"self reference", []*ast.Item{declItem(evalA, refNode(evalA))},
 			evalPosition + `undefined constant "A"`},
-		{"inside array", []*ast.Decl{declNode(evalA, arrNode(refNode(evalB)))},
+		{"inside array", []*ast.Item{valItem(arrNode(refNode(evalB)))},
 			evalPosition + `undefined constant "B"`},
-		{"duplicate", []*ast.Decl{
-			declNode(evalA, numNode(evalNum)), declNode(evalA, numNode(evalNum)),
+		{"declared after use", []*ast.Item{
+			valItem(refNode(evalA)), declItem(evalA, numNode(evalNum)),
+		}, evalPosition + `undefined constant "A"`},
+		{"duplicate", []*ast.Item{
+			declItem(evalA, numNode(evalNum)), declItem(evalA, numNode(evalNum)),
 		}, evalPosition + `constant "A" is already declared`},
-		{"out of range", []*ast.Decl{declNode(evalA, numNode(evalHuge))},
+		{"out of range", []*ast.Item{valItem(numNode(evalHuge))},
 			evalPosition + `invalid number "1e999"`},
-		{"empty value", []*ast.Decl{declNode(evalA, &ast.Value{Pos: testPos()})},
+		{"empty value", []*ast.Item{valItem(&ast.Value{Pos: testPos()})},
 			evalPosition + "value is missing"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := eval.Evaluate(&ast.Program{Decls: tc.decls})
+			_, err := eval.Evaluate(&ast.Program{Items: tc.items})
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("got error %v, want it to contain %q", err, tc.want)
 			}

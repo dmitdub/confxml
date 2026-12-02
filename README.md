@@ -12,11 +12,11 @@
 
 ## Описание языка
 
-Конфигурация — последовательность объявлений констант:
+Конфигурация — последовательность элементов двух видов:
 
-```
-var ИМЯ значение;
-```
+- объявление константы `var ИМЯ значение;` — действует только на этапе
+  трансляции и в выходной документ не попадает;
+- значение верхнего уровня — именно оно переводится в XML.
 
 | Конструкция | Синтаксис |
 |---|---|
@@ -33,7 +33,8 @@ var ИМЯ значение;
 
 - значением может быть число, строка, массив или вычисление константы;
 - `#[ИМЯ]` заменяется значением константы, объявленной выше по тексту,
-  в том числе внутри массивов; результат вычисления — это значение;
+  в том числе внутри массивов и в значениях других констант;
+- после значения верхнего уровня точка с запятой необязательна;
 - повторное объявление имени и ссылка на необъявленное имя — ошибки;
 - числа вне диапазона `float64` (например, `1e999`) — ошибки;
 - многострочные комментарии не вкладываются и не могут содержать `}`;
@@ -41,11 +42,11 @@ var ИМЯ значение;
 
 ## Формат вывода
 
-Корневой элемент `<config>`, внутри — по одному элементу
-`<constant name="ИМЯ">` для каждого объявления в порядке следования.
-Значения записываются элементами `<number>`, `<string>` и `<array>`
-(массивы вкладываются). Ссылки `#[ИМЯ]` в выходной документ попадают уже
-подставленными. Спецсимволы XML экранируются.
+Корневой элемент `<config>`, внутри — по одному элементу на каждое
+значение верхнего уровня в порядке следования: `<number>`, `<string>` или
+`<array>` (массивы вкладываются). Ссылки `#[ИМЯ]` попадают в выходной
+документ уже подставленными, объявления констант не выводятся. Спецсимволы
+XML экранируются.
 
 ## Настройки и коды возврата
 
@@ -101,25 +102,25 @@ var HOSTS ("alpha.local", "beta.local");
   the value may be fractional
 }
 var TIMEOUT 2.5;
-var BACKENDS (#[HOSTS], "gamma.local");
-var LISTEN #[PORT];
+
+(#[PORT], #[HOSTS], "gamma.local", #[TIMEOUT])
 ```
 
-Результат — в `examples/webserver.xml`; фрагмент:
+Результат (`examples/webserver.xml`):
 
 ```xml
-<constant name="BACKENDS">
+<?xml version="1.0" encoding="UTF-8"?>
+<config>
   <array>
+    <number>8080</number>
     <array>
       <string>alpha.local</string>
       <string>beta.local</string>
     </array>
     <string>gamma.local</string>
+    <number>2.5</number>
   </array>
-</constant>
-<constant name="LISTEN">
-  <number>8080</number>
-</constant>
+</config>
 ```
 
 ### Параметры лабораторного эксперимента
@@ -128,11 +129,11 @@ var LISTEN #[PORT];
 
 ```
 % Parameters of a laboratory experiment
-var TITLE "Pendulum experiment";
 var GRAVITY -9.81;
 { Measured lengths in metres }
 var LENGTHS (1e-3, .5, 2., -3E+2);
-var RUNS (#[LENGTHS], (#[GRAVITY], #[GRAVITY]), ());
+
+("Pendulum experiment", #[GRAVITY], (#[LENGTHS], ()))
 ```
 
 Результат — в `examples/experiment.xml`.
@@ -140,9 +141,9 @@ var RUNS (#[LENGTHS], (#[GRAVITY], #[GRAVITY]), ());
 ### Ошибки
 
 ```
-$ echo 'var A #[B];' | bin/confxml
-confxml: 1:7: undefined constant "B"
+$ echo '(1, #[B])' | bin/confxml
+confxml: 1:5: undefined constant "B"
 
-$ echo 'var A (1,);' | bin/confxml
-confxml: syntax error: 1:10: unexpected token ")" ...
+$ echo 'var A 1' | bin/confxml
+confxml: syntax error: ...
 ```

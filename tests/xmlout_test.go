@@ -16,55 +16,38 @@ const (
 	xmlWantEmpty = xmlHead + "<config>\n</config>\n"
 
 	xmlWantNumber = xmlHead + `<config>
-  <constant name="A">
-    <number>42</number>
-  </constant>
+  <number>42</number>
 </config>
 `
 
 	xmlWantString = xmlHead + `<config>
-  <constant name="S">
-    <string>hello</string>
-  </constant>
+  <string>hello</string>
 </config>
 `
 
 	xmlWantNested = xmlHead + `<config>
-  <constant name="N">
+  <array>
+    <number>1</number>
     <array>
-      <number>1</number>
+      <string>x</string>
       <array>
-        <string>x</string>
-        <array>
-        </array>
       </array>
     </array>
-  </constant>
+  </array>
 </config>
 `
 
 	xmlWantTwo = xmlHead + `<config>
-  <constant name="A">
-    <number>1</number>
-  </constant>
-  <constant name="B">
-    <string>two</string>
-  </constant>
+  <number>1</number>
+  <string>two</string>
 </config>
 `
 
 	xmlWantEscaped = xmlHead + `<config>
-  <constant name="E">
-    <string>&lt;a&gt; &amp; &#34;q&#34;</string>
-  </constant>
+  <string>&lt;a&gt; &amp; &#34;q&#34;</string>
 </config>
 `
 
-	xmlNameA   = "A"
-	xmlNameB   = "B"
-	xmlNameN   = "N"
-	xmlNameS   = "S"
-	xmlNameE   = "E"
 	xmlNumber1 = "1"
 	xmlNumber  = "42"
 	xmlText    = "hello"
@@ -73,15 +56,10 @@ const (
 	xmlSpecial = `<a> & "q"`
 )
 
-// single wraps one value into a list with one constant.
-func single(name string, value model.Value) []model.Constant {
-	return []model.Constant{{Name: name, Value: value}}
-}
-
-// renderOrFail renders constants and fails the test on error.
-func renderOrFail(t *testing.T, constants []model.Constant) string {
+// renderOrFail renders values and fails the test on error.
+func renderOrFail(t *testing.T, values ...model.Value) string {
 	t.Helper()
-	got, err := xmlout.Render(constants)
+	got, err := xmlout.Render(values)
 	if err != nil {
 		t.Fatalf("render failed: %v", err)
 	}
@@ -99,22 +77,21 @@ func TestRenderTable(t *testing.T) {
 	})
 	cases := []struct {
 		name  string
-		input []model.Constant
+		input []model.Value
 		want  string
 	}{
 		{"empty", nil, xmlWantEmpty},
-		{"number", single(xmlNameA, model.NewNumber(xmlNumber)), xmlWantNumber},
-		{"string", single(xmlNameS, model.NewString(xmlText)), xmlWantString},
-		{"nested", single(xmlNameN, nested), xmlWantNested},
-		{"two", []model.Constant{
-			{Name: xmlNameA, Value: model.NewNumber(xmlNumber1)},
-			{Name: xmlNameB, Value: model.NewString(xmlTwo)},
+		{"number", []model.Value{model.NewNumber(xmlNumber)}, xmlWantNumber},
+		{"string", []model.Value{model.NewString(xmlText)}, xmlWantString},
+		{"nested", []model.Value{nested}, xmlWantNested},
+		{"two", []model.Value{
+			model.NewNumber(xmlNumber1), model.NewString(xmlTwo),
 		}, xmlWantTwo},
-		{"escaped", single(xmlNameE, model.NewString(xmlSpecial)), xmlWantEscaped},
+		{"escaped", []model.Value{model.NewString(xmlSpecial)}, xmlWantEscaped},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := renderOrFail(t, tc.input); got != tc.want {
+			if got := renderOrFail(t, tc.input...); got != tc.want {
 				t.Errorf("got:\n%s\nwant:\n%s", got, tc.want)
 			}
 		})
@@ -124,8 +101,7 @@ func TestRenderTable(t *testing.T) {
 // TestRenderWellFormed checks that the output is parseable XML.
 func TestRenderWellFormed(t *testing.T) {
 	nested := model.NewArray([]model.Value{model.NewString(xmlSpecial)})
-	got := renderOrFail(t, single(xmlNameN, nested))
-	decoder := xml.NewDecoder(strings.NewReader(got))
+	decoder := xml.NewDecoder(strings.NewReader(renderOrFail(t, nested)))
 	for {
 		_, err := decoder.Token()
 		if err == io.EOF {

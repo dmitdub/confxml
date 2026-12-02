@@ -27,46 +27,28 @@ const (
 var N -2.5e1;
 var S "str";
 var L (#[N], #[S], (1, ()), "x");
-var COPY #[L];
+#[L]
+"tail";
 `
 
 	cliAllConstructsWant = `<?xml version="1.0" encoding="UTF-8"?>
 <config>
-  <constant name="N">
+  <array>
     <number>-2.5e1</number>
-  </constant>
-  <constant name="S">
     <string>str</string>
-  </constant>
-  <constant name="L">
     <array>
-      <number>-2.5e1</number>
-      <string>str</string>
+      <number>1</number>
       <array>
-        <number>1</number>
-        <array>
-        </array>
       </array>
-      <string>x</string>
     </array>
-  </constant>
-  <constant name="COPY">
-    <array>
-      <number>-2.5e1</number>
-      <string>str</string>
-      <array>
-        <number>1</number>
-        <array>
-        </array>
-      </array>
-      <string>x</string>
-    </array>
-  </constant>
+    <string>x</string>
+  </array>
+  <string>tail</string>
 </config>
 `
 
 	cliBrokenSyntax    = "var A 1"
-	cliBrokenSemantics = "var A #[B];"
+	cliBrokenSemantics = "(1, #[B])"
 	cliSyntaxMessage   = "syntax error"
 	cliUndefinedText   = `undefined constant "B"`
 	cliUnknownFlag     = "-unknown"

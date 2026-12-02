@@ -18,22 +18,36 @@ const (
 	quoteMark    = `"`
 )
 
-// evaluator keeps the constants declared so far.
+// evaluator keeps the constants declared so far and the output values.
 type evaluator struct {
-	table map[string]model.Value
-	order []model.Constant
+	table  map[string]model.Value
+	output []model.Value
 }
 
-// Evaluate declares the constants of the program in order and substitutes
-// every constant reference with the value of the constant.
-func Evaluate(program *ast.Program) ([]model.Constant, error) {
+// Evaluate processes the program in order: declarations register constants
+// and are not printed, top-level values are evaluated, with every constant
+// reference replaced by its value, and returned for the output.
+func Evaluate(program *ast.Program) ([]model.Value, error) {
 	ev := &evaluator{table: map[string]model.Value{}}
-	for _, decl := range program.Decls {
-		if err := ev.declare(decl); err != nil {
+	for _, item := range program.Items {
+		if err := ev.item(item); err != nil {
 			return nil, err
 		}
 	}
-	return ev.order, nil
+	return ev.output, nil
+}
+
+// item handles one declaration or one top-level value.
+func (ev *evaluator) item(item *ast.Item) error {
+	if item.Decl != nil {
+		return ev.declare(item.Decl)
+	}
+	value, err := ev.value(item.Value)
+	if err != nil {
+		return err
+	}
+	ev.output = append(ev.output, value)
+	return nil
 }
 
 // declare evaluates the value of a declaration and registers the constant.
@@ -46,7 +60,6 @@ func (ev *evaluator) declare(decl *ast.Decl) error {
 		return err
 	}
 	ev.table[decl.Name] = value
-	ev.order = append(ev.order, model.Constant{Name: decl.Name, Value: value})
 	return nil
 }
 

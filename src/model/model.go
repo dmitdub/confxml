@@ -21,12 +21,6 @@ type Value struct {
 	Items []Value
 }
 
-// Constant is a named translation-time constant with its value.
-type Constant struct {
-	Name  string
-	Value Value
-}
-
 // NewNumber creates a numeric value from its source text.
 func NewNumber(text string) Value {
 	return Value{Kind: KindNumber, Text: text}
