@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config>
+  <constant name="PORT">
+    <number>8080</number>
+  </constant>
+  <constant name="HOSTS">
+    <array>
+      <string>alpha.local</string>
+      <string>beta.local</string>
+    </array>
+  </constant>
+  <constant name="TIMEOUT">
+    <number>2.5</number>
+  </constant>
+  <constant name="BACKENDS">
+    <array>
+      <array>
+        <string>alpha.local</string>
+        <string>beta.local</string>
+      </array>
+      <string>gamma.local</string>
+    </array>
+  </constant>
+  <constant name="LISTEN">
+    <number>8080</number>
+  </constant>
+</config>

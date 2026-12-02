@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config>
+  <constant name="TITLE">
+    <string>Pendulum experiment</string>
+  </constant>
+  <constant name="GRAVITY">
+    <number>-9.81</number>
+  </constant>
+  <constant name="LENGTHS">
+    <array>
+      <number>1e-3</number>
+      <number>.5</number>
+      <number>2.</number>
+      <number>-3E+2</number>
+    </array>
+  </constant>
+  <constant name="RUNS">
+    <array>
+      <array>
+        <number>1e-3</number>
+        <number>.5</number>
+        <number>2.</number>
+        <number>-3E+2</number>
+      </array>
+      <array>
+        <number>-9.81</number>
+        <number>-9.81</number>
+      </array>
+      <array>
+      </array>
+    </array>
+  </constant>
+</config>
